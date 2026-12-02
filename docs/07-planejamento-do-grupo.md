@@ -1,6 +1,8 @@
 # 07 – Planejamento do grupo
 
 > As datas e os nomes abaixo são **modelos**. O grupo deve ajustá-los ao prazo real informado pelo professor.
+>
+> **Sprint atual (Avaliação Final — ranking e banco de dados):** as tarefas já divididas e prontas para enviar a cada amigo estão em [`docs/sprints/sprint-frontend-ranking.md`](sprints/sprint-frontend-ranking.md) (telas) e [`docs/sprints/sprint-backend-ranking.md`](sprints/sprint-backend-ranking.md) (Room/CRUD). O quadro geral abaixo é para o planejamento do projeto como um todo.
 
 ## 1. Papéis sugeridos
 

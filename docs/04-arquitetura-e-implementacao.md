@@ -1,110 +1,135 @@
 # 04 – Arquitetura e implementação
 
+> Reescrito para refletir o projeto real. A versão anterior descrevia uma arquitetura em Views/XML com `RecyclerView` e `SharedPreferences` que não chegou a ser construída: o grupo foi direto para Jetpack Compose. Esta versão documenta o que existe hoje e o que a Avaliação Final acrescenta (banco de dados).
+
 ## 1. Visão geral técnica
 
-| Item | Decisão |
+| Item | Realidade do projeto |
 |---|---|
 | Linguagem | Kotlin |
-| IDE | Android Studio |
-| UI | Views em XML + ViewBinding (habilita `RecyclerView`, `Intent` e menus como pede o enunciado) |
-| Arquitetura | MVVM simplificada: `Activity` (View) → `ViewModel` → classes de domínio |
-| SDK mínimo / alvo | `minSdk 24`; `compileSdk`/`targetSdk` na versão estável mais recente do Android Studio do grupo |
+| UI | **Jetpack Compose** (`setContent { }`), não Views/XML |
+| Arquitetura | `ViewModel` (`GameViewModel`) + classe de domínio pura (`MemoryGame`); navegação por estado (`enum Screen`), sem Jetpack Navigation |
+| SDK | `compileSdk 36`, `minSdk 24`, `targetSdk 35` |
 | Assíncrono | Corrotinas (`viewModelScope`) para cronômetro e atraso de comparação |
-| Estado observável | `LiveData` |
-| Persistência | `SharedPreferences` (arquivo interno; sem banco) |
-| Bibliotecas | AndroidX (AppCompat, ConstraintLayout, RecyclerView, Lifecycle), Material Components e Kotlin Coroutines |
-| Testes | JUnit 4 (unitários), `kotlinx-coroutines-test` e Espresso (opcional) |
+| Estado observável | `StateFlow` (não `LiveData`) |
+| Persistência atual | **Nenhuma** — nada sobrevive ao fechar o app |
+| Persistência nova (Avaliação Final) | **Room** (SQLite) — ver [10](10-ranking-e-banco-de-dados.md) |
+| Bibliotecas | AndroidX Core/Activity/AppCompat, Material3, Compose BOM, `lifecycle-viewmodel-compose` |
+| Pacote (namespace) | `com.aleksandergustavo.jogo_da_memoria` |
 | Permissões | Nenhuma |
 
-> Pacote-base sugerido: `com.example.jogodamemoria`. O grupo pode trocar o nome do pacote ao criar o projeto.
-
-## 2. Organização do código
+## 2. Organização do código (real)
 
 ```
-app/src/main/java/com/example/jogodamemoria/
-├── ui/
-│   ├── menu/        MainActivity
-│   ├── game/        GameActivity, GameViewModel, CardAdapter
-│   ├── result/      ResultActivity
-│   ├── records/     RecordsActivity, RecordsAdapter
-│   └── settings/    SettingsActivity
-├── domain/
-│   ├── model/       Card, CardState, Difficulty, GameTheme, GameResult
-│   ├── MemoryGame   (regras do jogo, sem dependência do Android)
-│   └── StarRating   (cálculo de estrelas – RN05)
+app/src/main/java/com/aleksandergustavo/jogo_da_memoria/
+├── MainActivity.kt              activity única; só chama AppNavigation()
+├── navigation/
+│   └── AppNavigation.kt         enum Screen + troca de tela + música tema
+├── model/
+│   ├── Card.kt                  carta usada por MemoryGame (id, imageResId, isFlipped, isMatched)
+│   ├── GameCategory.kt          enum: FRUITS, ANIMALS, OBJECTS (título, cor, emoji)
+│   ├── MemoryCardUi.kt          modelo alternativo de carta (não usado por GameScreen — ver §7)
+│   └── MemoryGame.kt            regras do jogo — ⚠ sem "package", fica no pacote padrão (ver §7)
 ├── data/
-│   ├── ScoreRepository      (recordes)
-│   └── SettingsRepository   (preferências)
-└── util/            Constantes (chaves de Intent), formatação de tempo
+│   └── FakeGameData.kt          nomes/imagens por categoria, usado pelo GameHeader (thumbnail)
+├── ui/
+│   ├── components/
+│   │   ├── CategoryCard.kt      não usado (ver §7)
+│   │   ├── GameHeader.kt        cabeçalho da tela de Jogo (voltar, categoria, tentativas, reiniciar)
+│   │   └── MemoryCard.kt        carta visual (vira com animação)
+│   ├── screens/
+│   │   ├── SplashScreen.kt
+│   │   ├── HomeScreen.kt
+│   │   ├── CategoryScreen.kt    arte com hotspots clicáveis
+│   │   ├── GameScreen.kt
+│   │   └── VictoryScreen.kt
+│   ├── theme/                   Color.kt, Theme.kt, Type.kt
+│   └── viewmodel/
+│       └── GameViewModel.kt     estado da partida + cronômetro
 ```
 
-**Por que assim (qualidade de código, 25% da nota):**
+**Pastas novas da Avaliação Final** (ver [10](10-ranking-e-banco-de-dados.md) para o detalhamento completo):
 
-- `domain/` não importa nada do Android. Por isso a lógica do jogo pode ser testada rapidamente com JUnit, sem emulador.
-- `ui/` só exibe e captura eventos. Não decide regras.
-- `data/` esconde `SharedPreferences` atrás de classes próprias; se o armazenamento mudar, só essa camada muda.
-- Cada `Activity` tem uma única responsabilidade (SRP).
+```
+├── data/
+│   └── db/
+│       ├── ScoreEntity.kt       @Entity da tabela "scores"
+│       ├── ScoreDao.kt          @Dao: insert, observeByCategory, updateName, deleteById, deleteAll
+│       └── AppDatabase.kt       @Database, singleton
+│   └── ScoreRepository.kt       expõe Flow<List<ScoreEntity>> e funções suspend para o ViewModel
+├── ui/
+│   ├── screens/
+│   │   └── RankingScreen.kt     nova tela
+│   ├── components/
+│   │   ├── RenameScoreDialog.kt     novo
+│   │   └── ConfirmDeleteDialog.kt   novo
+│   └── viewmodel/
+│       └── RankingViewModel.kt  (ou funções novas dentro do GameViewModel — ver sprint de backend)
+```
 
-### 2.1 Diagrama de classes (simplificado)
+### 2.1 Diagrama de classes (estado atual + ranking)
 
 ```mermaid
 classDiagram
     class MemoryGame {
         -cards: List~Card~
-        -firstPick: Card?
-        -moves: Int
-        +flip(index) FlipResult
-        +resolveMismatch()
-        +isFinished() Boolean
-        +moves: Int
+        -indexOfSingleSelectedCard: Int?
+        +isTouchBlocked: Boolean
+        +isGameOver: Boolean
+        +attempts: Int
+        +chooseCard(index)
+        +resolveTurn()
     }
     class Card {
         +id: Int
-        +pairId: Int
-        +symbol: String
-        +state: CardState
+        +imageResId: Int
+        +isFlipped: Boolean
+        +isMatched: Boolean
     }
-    class CardState {
+    class GameCategory {
         <<enumeration>>
-        HIDDEN
-        REVEALED
-        MATCHED
-    }
-    class Difficulty {
-        <<enumeration>>
-        EASY
-        MEDIUM
-        HARD
-        +pairs: Int
-        +columns: Int
-    }
-    class GameTheme {
-        <<enumeration>>
-        ANIMALS
         FRUITS
-        TRANSPORT
-        +symbols: List~String~
+        ANIMALS
+        OBJECTS
     }
     class GameViewModel {
-        +cards: LiveData
-        +moves: LiveData
-        +seconds: LiveData
+        +cards: StateFlow
+        +attempts: StateFlow
+        +timeSeconds: StateFlow
+        +isPaused: StateFlow
+        +isGameOver: StateFlow
         +onCardClicked(index)
-        +pause()
-        +resume()
-        +restart()
+        +toggleTimer()
+        +restartGame(category)
+    }
+    class ScoreEntity {
+        +id: Int
+        +playerName: String
+        +category: String
+        +attempts: Int
+        +timeSeconds: Int
+        +stars: Int
+        +createdAt: Long
+    }
+    class ScoreDao {
+        +insert(score) Long
+        +observeByCategory(category) Flow
+        +updateName(id, newName)
+        +deleteById(id)
+        +deleteAll()
     }
     class ScoreRepository {
-        +save(result) Boolean
-        +top(difficulty) List~GameResult~
+        +save(...) 
+        +scoresOf(category) Flow
+        +rename(id, name)
+        +delete(id)
         +clear()
     }
     GameViewModel --> MemoryGame
-    GameViewModel --> ScoreRepository
     MemoryGame o-- Card
-    Card --> CardState
-    MemoryGame --> Difficulty
-    MemoryGame --> GameTheme
+    GameViewModel --> GameCategory
+    ScoreRepository --> ScoreDao
+    ScoreDao --> ScoreEntity
 ```
 
 ### 2.2 Estados de uma carta
@@ -112,144 +137,103 @@ classDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> HIDDEN
-    HIDDEN --> REVEALED: toque (jogo não bloqueado)
+    HIDDEN --> REVEALED: chooseCard (jogo não bloqueado)
     REVEALED --> MATCHED: segunda carta forma par
-    REVEALED --> HIDDEN: segunda carta não forma par (após ~800 ms)
+    REVEALED --> HIDDEN: resolveTurn (não formou par)
     MATCHED --> [*]
 ```
 
-## 3. Lógica do jogo (`MemoryGame`)
+## 3. Lógica do jogo (`MemoryGame`, já implementada)
 
 ### 3.1 Criação do tabuleiro
 
-1. Pega os primeiros `difficulty.pairs` símbolos do tema.
-2. Duplica cada símbolo (gera 2 cartas com o mesmo `pairId`).
-3. Embaralha a lista com `shuffled()`.
-4. Todas as cartas começam em `HIDDEN`.
+`setupGame()` duplica a lista de imagens da categoria (`images + images`), embaralha (`shuffled()`) e cria um `Card` por posição.
 
-### 3.2 Regra de virar carta (`flip(index)`)
+### 3.2 Virar carta (`chooseCard(index)`)
 
 ```
-se o jogo está bloqueado (comparando)          → ignora
-se carta.state != HIDDEN                       → ignora            (RN08)
-carta.state = REVEALED
-
-se não há primeira escolhida:
-    firstPick = carta                          → retorna FIRST_REVEALED
+se isTouchBlocked, ou a carta já está isFlipped/isMatched  → ignora
+se não há 1ª carta escolhida:
+    marca isFlipped = true; guarda o índice
 senão:
-    moves++                                    (RN02)
-    se carta.pairId == firstPick.pairId:
-        ambas = MATCHED; firstPick = null
-        se todas MATCHED → retorna FINISHED
-        senão            → retorna MATCH
-    senão:
-        bloqueia o jogo; guarda o par errado   → retorna MISMATCH
+    marca isFlipped = true; attempts++; isTouchBlocked = true
+    checkForMatch(índice1, índice2)
 ```
 
-Quando o resultado é `MISMATCH`, o `GameViewModel` espera ~800 ms (`delay`) e chama `resolveMismatch()`, que volta as duas cartas para `HIDDEN` e desbloqueia o jogo.
+`checkForMatch` compara `imageResId`: se igual, marca `isMatched` nas duas e libera o toque na hora; se diferente, o jogo fica bloqueado até o `GameViewModel` chamar `resolveTurn()` após um atraso.
 
-### 3.3 Cronômetro
+### 3.3 Cronômetro e pausa (`GameViewModel`)
 
-- Iniciado na primeira carta virada (RN03). Uma corrotina no `viewModelScope` incrementa `seconds` a cada 1 s.
-- `pause()` cancela a corrotina; `resume()` a reinicia (RN04).
-- O `ViewModel` sobrevive à rotação de tela; o cronômetro continua ou é retomado sem perder o valor (RF17).
+- `startTime()` lança uma corrotina em `viewModelScope` que incrementa `timeSeconds` a cada 1 s.
+- `toggleTimer()` alterna entre `startTime()` e `stopTimer()` (que cancela o `Job` e marca `isPaused = true`).
+- O cronômetro começa (de novo) a cada toque em carta (`onCardClicked` chama `startTime()`), o que faz sentido para o fluxo atual, mas é algo a revisar se o grupo quiser um comportamento "só inicia na 1ª carta da partida" mais estrito.
 
-### 3.4 Cálculo de estrelas (`StarRating`)
+### 3.4 Cálculo de estrelas
 
-Função pura: `stars(moves, pairs)` → 1, 2 ou 3, conforme RN05. É a função mais fácil de testar e tem casos limite (ex.: `moves = 1,5·n` exatamente).
+Hoje vive dentro de `VictoryScreen.kt` (não é uma função separada e testável):
+
+```kotlin
+val earnedStars = when {
+    attempts <= 15 -> 3
+    attempts <= 20 -> 2
+    else -> 1
+}
+```
+
+Ao implementar o ranking, este cálculo deve ser **reaproveitado** (não duplicado) para preencher `ScoreEntity.stars` — ver tarefa específica no sprint de backend.
 
 ## 4. Recursos do Android SDK utilizados
 
-O enunciado pede o uso de recursos como `Intent` e `ListView`/`RecyclerView`, à escolha do grupo.
+| Recurso | Onde é usado |
+|---|---|
+| Jetpack Compose (`setContent`) | Toda a interface |
+| `ViewModel` + `StateFlow` | Estado da partida (`GameViewModel`) |
+| Corrotinas (`viewModelScope`, `delay`) | Cronômetro, atraso de comparação de cartas |
+| `MediaPlayer` | Música tema em loop (`AppNavigation`) |
+| `LocalHapticFeedback` | Vibração ao formar par |
+| `BackHandler` | Botão/gesto de voltar do sistema |
+| `LazyVerticalGrid` | Tabuleiro de cartas |
+| `BoxWithConstraints` | Hotspots proporcionais na tela de Categoria |
+| **Room** *(novo)* | Banco de dados local do ranking |
+| **KSP** *(novo)* | Processamento de anotações do Room em tempo de compilação |
 
-| Recurso | Onde é usado | Por quê |
+### 4.1 O que a Avaliação Final exige e ainda falta
+
+| Exigência do enunciado | Situação |
+|---|---|
+| Banco de dados obrigatório | **Faltando** — nenhuma dependência de persistência no projeto hoje |
+| CRUD completo (Create/Read/Update/Delete) | **Faltando** — nenhuma operação de dados existe |
+| Validação de dados obrigatórios | **Faltando** — nenhuma tela tem campo de formulário hoje |
+| Mensagens de confirmação/erro/feedback visual | **Parcial** — só o feedback de jogo (vibração) existe; nada de diálogos ou mensagens de sucesso/erro |
+| Persistência após fechar/reabrir o app | **Faltando** — hoje tudo é perdido ao fechar o app |
+
+Tudo isso é coberto pela funcionalidade de ranking — ver [10 – Ranking e banco de dados](10-ranking-e-banco-de-dados.md), e dividido em tarefas nos sprints de frontend e backend.
+
+## 5. Decisões técnicas registradas
+
+| Nº | Decisão | Motivo |
 |---|---|---|
-| **Activity** (5) | Cada tela | Navegação clara e ciclo de vida separado por tela |
-| **Intent explícita** com *extras* | Menu → Jogo (dificuldade, tema); Jogo → Resultado (jogadas, tempo, estrelas) | Passagem de dados entre telas |
-| **Intent implícita** (`ACTION_SEND`) | Compartilhar resultado | Integra com apps do sistema, sem permissão |
-| **RecyclerView + GridLayoutManager** | Tabuleiro de cartas | Grade eficiente e adaptável (`spanCount`) |
-| **RecyclerView + LinearLayoutManager** | Lista de recordes | Lista rolável reutilizando views |
-| **ViewModel + LiveData** | Estado da partida | Sobrevive à rotação; separa UI de regras |
-| **Corrotinas** | Cronômetro e atraso de 800 ms | Sem bloquear a thread principal |
-| **SharedPreferences** | Recordes e configurações | Persistência simples, sem banco |
-| **Animações** (`ObjectAnimator`) | Giro da carta, pulso do par, estrelas | Feedback visual |
-| **Menu da barra superior** (`MaterialToolbar` + `onCreateOptionsMenu`) | Pausar, Reiniciar | Ações de contexto |
-| **AlertDialog / MaterialAlertDialog** | Confirmar sair, reiniciar, limpar recordes | Evita ações acidentais |
-| **Snackbar** | Avisos curtos | Feedback não intrusivo |
-| **ChipGroup, TabLayout, Switch, RadioGroup** | Menu, Recordes, Configurações | Seleção de opções |
-| **Recursos (`res/`)** | Strings, cores, dimensões, estilos, `values-night`, `layout-land` | i18n, modo escuro, adaptabilidade |
-| **Ciclo de vida** (`onPause`/`onResume`) | Pausar ao ir para segundo plano | Justiça e economia de bateria |
-| **Retorno tátil** (`performHapticFeedback`) | Virar carta, errar | Feedback sem permissão de vibração |
-| **OnBackPressedDispatcher** | Confirmar saída da partida | Padrão atual de tratamento do botão "voltar" |
+| D1 | Jetpack Compose (não Views/XML, como planejado na Avaliação I) | Migração feita pelo grupo durante a implementação; documentação agora corrigida para refletir isso |
+| D2 | `StateFlow` (não `LiveData`) | Já é a recomendação atual do Android para Compose |
+| D3 | Navegação por `enum Screen` (não Jetpack Navigation) | Simples o bastante para 5–6 telas; sem necessidade de back stack complexo |
+| D4 | **Room para o banco de dados (não Firebase)** | Mantém o app 100% offline; ver comparação completa em [10](10-ranking-e-banco-de-dados.md) §2 |
+| D5 | Ranking como única funcionalidade de CRUD (não uma tela de cadastro genérica à parte) | CRUD nasce de uma necessidade real do app, não de um requisito artificial |
+| D6 | Estrelas calculadas uma única vez e reaproveitadas no ranking | Evita duas fórmulas divergentes (víria uma inconsistência jogo vs. ranking) |
 
-### 4.1 Contrato das Intents
+## 6. Itens de qualidade de código identificados (para corrigir durante o sprint)
 
-| Origem → Destino | Chave | Tipo | Valores |
-|---|---|---|---|
-| Menu → Jogo | `EXTRA_DIFFICULTY` | `String` | `EASY`, `MEDIUM`, `HARD` |
-| Menu → Jogo | `EXTRA_THEME` | `String` | `ANIMALS`, `FRUITS`, `TRANSPORT` |
-| Jogo → Resultado | `EXTRA_MOVES` | `Int` | ≥ 1 |
-| Jogo → Resultado | `EXTRA_SECONDS` | `Int` | ≥ 0 |
-| Jogo → Resultado | `EXTRA_STARS` | `Int` | 1 a 3 |
-| Jogo → Resultado | `EXTRA_DIFFICULTY`, `EXTRA_THEME` | `String` | como acima |
-| Jogo → Resultado | `EXTRA_NEW_RECORD` | `Boolean` | — |
-
-As chaves ficam como constantes em `util/Extras.kt`, sem *strings* soltas nas telas.
-
-## 5. Persistência de dados
-
-O enunciado deixa a persistência como opcional e sem banco de dados. Este projeto usa `SharedPreferences`, um arquivo interno privado do app.
-
-| Arquivo | Conteúdo | Formato |
+| Item | Onde | Observação |
 |---|---|---|
-| `settings` | `haptics` (Boolean), `theme_mode` (Int) | Pares chave/valor |
-| `scores` | Lista dos 5 melhores por dificuldade | JSON em texto (via `org.json`, já incluso no Android) |
-| `menu_prefs` | Última dificuldade e tema escolhidos | Pares chave/valor |
+| `MemoryGame.kt` está fisicamente em `model/`, mas **não declara `package`** | `model/MemoryGame.kt` | Compila (import feito como `import MemoryGame`, pacote padrão), mas quebra a convenção Kotlin de pacote = pasta. Ajustar para `package com.aleksandergustavo.jogo_da_memoria.model` e corrigir o import em `GameViewModel.kt` |
+| `CategoryCard.kt` não é usado em lugar nenhum | `ui/components/CategoryCard.kt` | Resquício de uma versão anterior da tela de Categoria (hoje usa arte com hotspots). Remover, ou documentar por que foi mantido |
+| `MemoryCardUi.kt` e `FakeGameData.cards()` não são usados pelo fluxo real do jogo | `model/MemoryCardUi.kt`, `data/FakeGameData.kt` | `GameScreen` usa `Card`/`MemoryGame`, não `MemoryCardUi`. `FakeGameData.cards()` parece ter sido a primeira versão do tabuleiro, hoje só `FakeGameData.thumbnail()` é usado (pelo `GameHeader`). Avaliar se vale remover o que sobrou |
+| Cálculo de estrelas duplicável | `VictoryScreen.kt` | Ver D6 acima — extrair para uma função reaproveitada pelo ranking |
 
-Exemplo de conteúdo salvo em `scores` (chave `scores_MEDIUM`):
+Nenhum destes é um defeito que impede o funcionamento do app, mas pesam no critério **Qualidade do Código (15%)** da Avaliação Final. Ficaram como tarefas no sprint de backend (ver `docs/sprints/sprint-backend-ranking.md`).
 
-```json
-[
-  {"moves": 11, "seconds": 52, "stars": 3, "date": "2026-09-18"},
-  {"moves": 13, "seconds": 70, "stars": 2, "date": "2026-09-17"}
-]
-```
-
-- `ScoreRepository.save()` insere, ordena (RN06), corta em 5 (RN07) e devolve se o resultado entrou no ranking. É o que aciona o "Novo recorde".
-- Se o JSON estiver corrompido, o repositório trata a exceção e devolve lista vazia.
-
-## 6. Tratamento de eventos
-
-| Evento | Origem | Tratamento |
-|---|---|---|
-| Clique em carta | `CardAdapter` (`onClick` → *lambda*) | `GameViewModel.onCardClicked(position)` |
-| Clique em **Jogar** | `MainActivity` (`setOnClickListener`) | Monta a `Intent` com os *extras* e chama `startActivity` |
-| Seleção de dificuldade/tema | `ChipGroup.setOnCheckedStateChangeListener` | Atualiza a escolha e salva em `menu_prefs` |
-| Item de menu (Pausar, Reiniciar) | `onOptionsItemSelected` | `pause()` ou diálogo de confirmação + `restart()` |
-| Botão voltar | `OnBackPressedCallback` | Diálogo "Sair da partida?" |
-| Fim da partida | `LiveData` observado na `GameActivity` | Salva o recorde, monta a `Intent` e abre o Resultado |
-| Clique em **Compartilhar** | `ResultActivity` | `Intent.ACTION_SEND` + `createChooser` |
-| Troca de aba (Recordes) | `TabLayout.OnTabSelectedListener` | Recarrega a lista |
-| Troca de configuração | `Switch`/`RadioGroup` listeners | Salva e aplica na hora (`AppCompatDelegate.setDefaultNightMode`) |
-| App em segundo plano | `onPause` | `viewModel.pause()` |
-| Rotação de tela | Sistema | `ViewModel` preserva o estado; a `Activity` só redesenha |
-
-## 7. Decisões técnicas registradas
-
-| Nº | Decisão | Alternativa considerada | Motivo |
-|---|---|---|---|
-| D1 | Views/XML com ViewBinding | Jetpack Compose | O enunciado cita `Intent` e `RecyclerView`; Views deixam esses recursos evidentes |
-| D2 | `LiveData` | `StateFlow` | Menos código de ciclo de vida para o escopo do trabalho |
-| D3 | `SharedPreferences` + JSON | Room/SQLite | O enunciado pede sem banco de dados |
-| D4 | Emojis como face das cartas | Imagens próprias | Zero arquivos de imagem e sem risco de direitos autorais; pode ser trocado depois |
-| D5 | Regras em classe pura (`MemoryGame`) | Regras dentro da `Activity` | Testabilidade e qualidade de código |
-| D6 | 5 telas com `Activity` | 1 `Activity` + Fragments | Demonstra `Intent` de forma explícita |
-| D7 | Estrelas por jogadas, não por tempo | Nota por tempo | Não penaliza quem joga com calma (público infantil e idoso) |
-
-## 8. Como compilar e executar (após a implementação)
+## 7. Como compilar e executar
 
 1. Abrir a pasta do projeto no Android Studio e aguardar o *Gradle Sync*.
 2. Selecionar um emulador (API 24+) ou um aparelho com depuração USB.
 3. Executar `Run > Run 'app'`.
-4. Para os testes unitários: `Run > Run Tests` na pasta `test`, ou `./gradlew test` no terminal.
-5. Para gerar o APK de depuração: `./gradlew assembleDebug`. O arquivo sai em `app/build/outputs/apk/debug/`.
+4. Após adicionar o Room: `./gradlew build` deve continuar passando (o KSP roda durante o build; qualquer erro de anotação aparece ali).
