@@ -52,7 +52,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aleksandergustavo.jogo_da_memoria.model.GameCategory
-import com.aleksandergustavo.jogo_da_memoria.model.starsFor
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.Green
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.MemoryGameTheme
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.Yellow
@@ -73,8 +72,11 @@ fun VictoryScreen(
     var start by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (start) 1f else .55f, spring(), label = "victory")
     LaunchedEffect(Unit) { start = true }
-
-    val earnedStars = starsFor(attempts)
+    val earnedStars = when {
+        attempts <= 15 -> 3
+        attempts <= 20 -> 2
+        else -> 1
+    }
     var name by rememberSaveable { mutableStateOf("") }
     var saved by rememberSaveable { mutableStateOf(false) }
     var showConfirmation by remember { mutableStateOf(false) }

@@ -1,6 +1,7 @@
 package com.aleksandergustavo.jogo_da_memoria.ui.screens
 
-import android.os.SystemClock
+import androidx.compose.foundation.lazy.grid.items
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -19,84 +20,79 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.aleksandergustavo.jogo_da_memoria.data.FakeGameData
 import com.aleksandergustavo.jogo_da_memoria.model.GameCategory
 import com.aleksandergustavo.jogo_da_memoria.ui.components.GameHeader
 import com.aleksandergustavo.jogo_da_memoria.ui.components.MemoryCard
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.MemoryGameTheme
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.unit.sp
+import com.aleksandergustavo.jogo_da_memoria.ui.theme.Brown
+import com.aleksandergustavo.jogo_da_memoria.ui.viewmodel.GameViewModel
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 
-/** Largura : altura das cartas (mesma proporção das artes, 2:3). */
+
+/** Largura: altura das cartas (mesma proporção das artes, 2:3). */
 private const val CardAspectRatio = 2f / 3f
 
 @Composable
-fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int, Int) -> Unit) {
-    var cards by remember(category) { mutableStateOf(FakeGameData.cards(category)) }
-    var attempts by remember(category) { mutableIntStateOf(0) }
-    var locked by remember(category) { mutableStateOf(false) }
-    var victorySent by remember(category) { mutableStateOf(false) }
-    var startMs by remember(category) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+fun GameScreen(
+    category: GameCategory,
+    onBack: () -> Unit,
+    onVictory: (Int, Int) -> Unit,
+    viewModel: GameViewModel = viewModel() // 1. Injeta o ViewModel aqui
+) {
+    // 2. Observa os estados gerenciados pela sua regra de negócio
+    val cards by viewModel.cards.collectAsState()
+    val attempts by viewModel.attempts.collectAsState()
+    val isGameOver by viewModel.isGameOver.collectAsState()
+    val timeSeconds by viewModel.timeSeconds.collectAsState()
 
-    fun restart() {
-        cards = FakeGameData.cards(category)
-        attempts = 0
-        locked = false
-        victorySent = false
-        startMs = SystemClock.elapsedRealtime()
-    }
+    // Formatação dos segundos
+    val minutes = (timeSeconds / 60).toString().padStart(2, '0')
+    val seconds = (timeSeconds % 60).toString().padStart(2, '0')
+    val formattedTime = "$minutes:$seconds"
+    val isPaused by viewModel.isPaused.collectAsState()
 
-    fun choose(id: Int) {
-        if (locked) return
-        val selected = cards.firstOrNull { it.id == id } ?: return
-        if (selected.isFlipped || selected.isMatched) return
-        cards = cards.map { if (it.id == id) it.copy(isFlipped = true) else it }
-        if (cards.count { it.isFlipped && !it.isMatched } == 2) {
-            attempts++
-            locked = true
+    // Vibração ao formar os pares
+    val haptics = LocalHapticFeedback.current
+    val matchedCount = cards.count { it.isMatched }
+
+    LaunchedEffect(matchedCount) {
+        if (matchedCount > 0 ) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
-    LaunchedEffect(cards, locked) {
-        if (locked) {
-            val open = cards.filter { it.isFlipped && !it.isMatched }
-            if (open.size == 2) {
-                delay(650)
-                cards = if (open[0].pairId == open[1].pairId) {
-                    cards.map { if (it.pairId == open[0].pairId) it.copy(isMatched = true) else it }
-                } else {
-                    cards.map { if (it.id == open[0].id || it.id == open[1].id) it.copy(isFlipped = false) else it }
-                }
-                locked = false
-            }
-        }
+    LaunchedEffect(Unit) {
+        viewModel.restartGame(category)
     }
 
-    val allMatched = cards.isNotEmpty() && cards.all { it.isMatched }
-    LaunchedEffect(allMatched) {
-        if (allMatched && !victorySent) {
-            val seconds = ((SystemClock.elapsedRealtime() - startMs) / 1000).toInt()
-            delay(450)
-            victorySent = true
-            onVictory(attempts, seconds)
+    // 3. Efeito enxuto: Apenas reage ao fim do jogo para trocar de tela
+    LaunchedEffect(isGameOver) {
+        if (isGameOver) {
+            delay(450) // Mantém o pequeno delay original para o usuário ver o último par formado
+            onVictory(attempts, timeSeconds)
         }
     }
 
@@ -113,7 +109,14 @@ fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int, Int)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            GameHeader(category, attempts, onBack, ::restart)
+            // 4. Conecta o Header aos dados e ações do ViewModel
+            GameHeader(
+                category = category,
+                attempts = attempts,
+                onBack = onBack,
+                onRestart = { viewModel.restartGame(category) }
+            )
+
             Spacer(Modifier.height(14.dp))
             Surface(
                 shape = RoundedCornerShape(26.dp),
@@ -140,7 +143,8 @@ fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int, Int)
                             items(cards, key = { it.id }) { card ->
                                 MemoryCard(
                                     card = card,
-                                    onClick = { choose(card.id) },
+                                    // 5. O clique na carta agora aciona o método do seu backend
+                                    onClick = { viewModel.onCardClicked(card.id) },
                                     modifier = Modifier.fillMaxWidth(),
                                     accentColor = category.color
                                 )
@@ -157,13 +161,38 @@ fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int, Int)
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Surface(shape = RoundedCornerShape(9.dp), color = Color(0xFFF5C27A)) {
+                        Text(
+                            text = "Tempo: $formattedTime",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF8A4A16),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
+
+            Button(
+                onClick = { viewModel.toggleTimer() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Brown)
+            ) {
+                Icon(Icons.Filled.Pause, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if(isPaused) "Retomar" else "Pausar", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            }
         }
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun GamePreview() { MemoryGameTheme { GameScreen(GameCategory.ANIMALS, {}, { _, _ -> }) } }
+private fun GamePreview() { MemoryGameTheme { GameScreen(GameCategory.ANIMALS, {},
+    {} as (Int, Int) -> Unit) } }

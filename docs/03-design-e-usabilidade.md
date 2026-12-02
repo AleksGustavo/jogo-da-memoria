@@ -1,218 +1,221 @@
 # 03 – Design e usabilidade
 
+> Esta versão descreve as telas como elas realmente existem no código (Jetpack Compose), e acrescenta as telas novas do ranking. A versão anterior deste documento descrevia um design em Views/XML que não chegou a ser construído — o grupo migrou para Compose já na Avaliação I.
+
 ## 1. Princípios de design
 
-1. **Clareza:** uma ação principal por tela, com botão de destaque.
-2. **Feedback imediato:** todo toque produz resposta visual (e, se ativado, tátil).
-3. **Baixa carga cognitiva:** poucos elementos, textos curtos, ícones conhecidos.
-4. **Consistência:** Material Design 3, mesmos componentes e espaçamentos em todas as telas.
-5. **Inclusão:** funciona para crianças e idosos, com claro/escuro, e sem depender só de cor.
+1. **Clareza:** uma ação principal por tela.
+2. **Feedback imediato:** toque, acerto e erro têm resposta visual e, nos acertos, tátil (vibração).
+3. **Identidade visual própria:** arte ilustrada (não ícones genéricos), com paisagem e placas de madeira na tela de categorias.
+4. **Consistência:** Material 3 para os componentes (botões, diálogos), paleta própria (`ui/theme/Color.kt`) para o restante.
 
 ## 2. Mapa de telas
 
-| Tela | Classe | Função |
+| Tela | Composable | Função |
 |---|---|---|
-| Menu | `MainActivity` | Escolher dificuldade e tema, iniciar jogo, acessar Recordes e Configurações |
-| Jogo | `GameActivity` | Tabuleiro, jogadas, cronômetro, pausar/reiniciar |
-| Resultado | `ResultActivity` | Resumo da partida, estrelas, jogar de novo, compartilhar |
-| Recordes | `RecordsActivity` | Top 5 por dificuldade |
-| Configurações | `SettingsActivity` | Vibração e tema do app |
+| Splash | `SplashScreen` | Logo animado por ~1,1 s, abre direto na Home |
+| Início | `HomeScreen` | Boas-vindas e estatísticas (3 categorias, 16 cartas, 8 pares); botão Jogar |
+| Categoria | `CategoryScreen` | Arte ilustrada com 3 botões de categoria + ícone de som; a estrela abre o Ranking |
+| Jogo | `GameScreen` | Tabuleiro, tentativas, cronômetro, pausar/reiniciar |
+| Vitória | `VictoryScreen` | Resumo da partida, estrelas e, agora, salvar no ranking |
+| **Ranking** *(nova)* | `RankingScreen` | Lista dos melhores tempos por categoria, editar/excluir |
 
 ## 3. Fluxo de navegação
 
 ```mermaid
 flowchart LR
-    M[Menu] -->|Jogar - Intent com dificuldade e tema| J[Jogo]
-    M -->|Recordes| R[Recordes]
-    M -->|Configurações| C[Configurações]
-    J -->|Todos os pares| RES[Resultado]
-    J -->|Voltar + confirmar| M
-    RES -->|Jogar de novo| J
-    RES -->|Compartilhar - Intent implícita| SYS[(Seletor de apps do sistema)]
-    RES -->|Menu| M
-    R --> M
-    C --> M
+    SP[Splash] -->|~1.1s| H[Início]
+    H -->|Jogar| C[Categoria]
+    C -->|Frutas / Animais / Objetos| J[Jogo]
+    C -->|ícone de estrela| RK[Ranking]
+    C -->|ícone de som| C
+    J -->|todos os pares| V[Vitória]
+    J -->|voltar| C
+    V -->|Salvar no ranking| V
+    V -->|Jogar de novo| J
+    V -->|Escolher outra categoria| C
+    V -->|Voltar ao início| H
+    RK -->|editar nome| RK
+    RK -->|excluir / limpar| RK
+    RK -->|voltar| C
 ```
 
-## 4. Wireframes
+A navegação é controlada por um `enum Screen` dentro de `AppNavigation.kt` (sem Jetpack Navigation/rotas), com `BackHandler` tratando o botão físico/gestual de voltar.
 
-### 4.1 Menu
+## 4. Telas em detalhe
+
+### 4.1 Splash
+
+Círculo com gradiente (roxo → azul), ícone de "psicologia" (cérebro), nome do app. Anima uma escala de 0,7 para 1,0 e navega sozinho após ~1,1 s.
+
+### 4.2 Início (Home)
 
 ```
 +----------------------------------+
 |                                  |
-|        JOGO DA MEMÓRIA           |
-|        [ ícone do app ]          |
+|         (ícone cérebro)          |
 |                                  |
-|  Dificuldade                     |
-|  (•) Fácil  ( ) Médio  ( ) Difícil|
-|                                  |
-|  Tema                            |
-|  [🐶 Animais] [🍎 Frutas] [🚗 Transp.]|
+|        Jogo da Memória           |
+|  Teste sua memória e encontre    |
+|      todos os pares!             |
 |                                  |
 |  +----------------------------+  |
-|  |          JOGAR             |  |
+|  | 3          24         8    |  |
+|  | categ.    cartas    pares  |  |
 |  +----------------------------+  |
-|  [ 🏆 Recordes ] [ ⚙ Config. ]   |
+|                                  |
+|  +----------------------------+  |
+|  |        ▶ JOGAR              |  |
+|  +----------------------------+  |
+|   3 categorias • 8 pares •       |
+|        muita diversão            |
 +----------------------------------+
 ```
 
-- Dificuldade e tema: `ChipGroup` de seleção única. A última escolha é lembrada.
-- **Jogar** é o botão maior e preenchido. Os outros dois são secundários.
+### 4.3 Categoria
 
-### 4.2 Jogo
+Tela ilustrada (arte `bg_menu.jpg`): paisagem com placa de madeira "Memory Game" e três botões ("Frutas", "Animais", "Objetos") desenhados na própria imagem. No canto superior direito, dois ícones também desenhados na arte: uma **estrela** e um **alto-falante**.
 
 ```
 +----------------------------------+
-| ←  Médio · Animais     ⏸   ⟳    |
+|                      (★)  (🔊)   |
+|        MEMORY GAME               |
+|        Escolha o tema            |
+|  +----------------------------+  |
+|  |  🍎  Frutas                 |  |
+|  +----------------------------+  |
+|  |  🐵  Animais                |  |
+|  +----------------------------+  |
+|  |  🏐  Objetos                |  |
+|  +----------------------------+  |
++----------------------------------+
+```
+
+Tecnicamente, o Composable sobrepõe áreas clicáveis invisíveis (`Hotspot`) nas coordenadas exatas de cada botão desenhado na imagem, recalculadas conforme o tamanho da tela. **A estrela já existe na arte e já tem um `onStarClick` no código — hoje sem destino.** Com o ranking, ela passa a abrir a `RankingScreen`.
+
+### 4.4 Jogo
+
+```
++----------------------------------+
+| (←)      [img] Animais     (⟳)   |
+|          Tentativas: 7           |
 |----------------------------------|
-|  Jogadas: 7        Tempo: 00:42  |
+|  +----------------------------+  |
+|  |  ?? ?? ?? ??                |  |
+|  |  ?? ?? ?? ??                |  |
+|  |  ?? ?? ?? ??                |  |
+|  |  ?? ?? ?? ??                |  |
+|  |  Encontre os 8 pares!       |  |
+|  |       Tempo: 00:42          |  |
+|  +----------------------------+  |
+|  +----------------------------+  |
+|  |     ⏸ Pausar                |  |
+|  +----------------------------+  |
++----------------------------------+
+```
+
+Tabuleiro fixo em 4 colunas (`LazyVerticalGrid`, `userScrollEnabled = false`), cartas com proporção 2:3. Botões circulares amarelos no cabeçalho (`GameHeader`) para voltar e reiniciar.
+
+### 4.5 Vitória (alterada)
+
+```
++----------------------------------+
+|           🏆                     |
+|          ★ ★ ★                   |
+|         Parabéns!                |
+| Você encontrou todos os pares!   |
 |                                  |
-|   +----+ +----+ +----+ +----+    |
-|   | ?? | | 🐶 | | ?? | | ?? |    |
-|   +----+ +----+ +----+ +----+    |
-|   +----+ +----+ +----+ +----+    |
-|   | ?? | | ?? | | 🐱 | | 🐱 |    |
-|   +----+ +----+ +----+ +----+    |
-|   +----+ +----+ +----+ +----+    |
-|   | ?? | | ?? | | ?? | | ?? |    |
-|   +----+ +----+ +----+ +----+    |
-|   +----+ +----+ +----+ +----+    |
-|   | ?? | | ?? | | ?? | | ?? |    |
-|   +----+ +----+ +----+ +----+    |
-+----------------------------------+
-```
-
-- Barra superior: voltar, título (dificuldade · tema), **Pausar** (⏸) e **Reiniciar** (⟳).
-- Tabuleiro em `RecyclerView` com `GridLayoutManager`. As cartas se ajustam ao espaço disponível.
-- **Pausado:** o tabuleiro é coberto por uma camada com o botão "Continuar".
-
-### 4.3 Resultado
-
-```
-+----------------------------------+
-|        🎉 Parabéns!              |
-|        ★ ★ ★                     |
+|      Tentativas: 11              |
+|      Tempo total: 01:05          |
 |                                  |
-|   Jogadas: 11     Tempo: 01:05   |
-|   🏅 Novo recorde!                |
+|  Seu nome                        |
+|  [________________________]     |
+|  +----------------------------+  |
+|  |   💾 Salvar no ranking       |  |
+|  +----------------------------+  |
+|  (mensagem: "Pontuação salva!")  |
 |                                  |
-|  [ Jogar de novo ]               |
-|  [ Compartilhar  ]               |
-|  [ Menu          ]               |
+|  [ Jogar novamente ]             |
+|  [ Escolher outra categoria ]    |
+|  [ Voltar ao início ]            |
 +----------------------------------+
 ```
 
-### 4.4 Recordes
+- Campo de nome com validação: vazio → borda/texto de erro "Digite seu nome para salvar" e botão desabilitado.
+- Depois de salvar, o botão muda para "Salvo ✓" (desabilitado) e aparece uma confirmação curta, para não deixar salvar o mesmo resultado duas vezes.
+
+### 4.6 Ranking (nova)
 
 ```
 +----------------------------------+
-| ←  Recordes              🗑       |
-|  [ Fácil | Médio | Difícil ]     |
+| (←)  Ranking          🗑 Limpar  |
+|  [ Frutas | Animais | Objetos ] |
 |----------------------------------|
-|  1º   9 jogadas   00:38  18/09   |
-|  2º  11 jogadas   00:52  17/09   |
-|  3º  13 jogadas   01:10  15/09   |
+|  1º  Lucas      00:38  9  ★★★ ✎🗑|
+|  2º  Marina     00:45 11  ★★★ ✎🗑|
+|  3º  Pedro      00:52 13  ★★☆ ✎🗑|
 |  ...                             |
-|  (sem registros: "Jogue uma      |
-|   partida para aparecer aqui")   |
+|                                  |
+|  (vazio: "Nenhuma pontuação      |
+|   salva ainda. Jogue uma         |
+|   partida!")                     |
 +----------------------------------+
 ```
 
-- Abas (`TabLayout`) por dificuldade. Lista em `RecyclerView`. Ícone de lixeira limpa os recordes, com confirmação.
-- **Estado vazio** com mensagem amigável.
+- Abas/chips por categoria (reaproveita as cores de `GameCategory`).
+- Cada linha tem ícone de **editar** (✎) e **excluir** (🗑).
+- Botão **"Limpar ranking"** no topo direito, com diálogo de confirmação.
 
-### 4.5 Configurações
+### 4.7 Diálogos novos
 
-```
-+----------------------------------+
-| ←  Configurações                 |
-|  Vibração ao virar cartas  [ON ] |
-|  Tema do app                     |
-|    (•) Seguir o sistema          |
-|    ( ) Claro                     |
-|    ( ) Escuro                    |
-+----------------------------------+
-```
+| Diálogo | Quando aparece | Conteúdo |
+|---|---|---|
+| Renomear registro | Toque no ✎ de um item do ranking | Campo com o nome atual, validação de não-vazio, botões Cancelar/Salvar |
+| Confirmar exclusão | Toque no 🗑 de um item, ou em "Limpar ranking" | Texto de confirmação ("Excluir este registro?" / "Limpar todo o ranking?"), botões Cancelar/Confirmar |
 
 ## 5. Identidade visual
 
-### 5.1 Paleta (proposta)
+### 5.1 Paleta (`ui/theme/Color.kt`)
 
-| Papel | Claro | Escuro | Uso |
-|---|---|---|---|
-| Primária | `#5B3FD9` | `#B7A6FF` | Botões principais, verso das cartas, barra superior |
-| Sobre a primária | `#FFFFFF` | `#1E1147` | Texto e ícones sobre a cor primária |
-| Fundo | `#F6F4FF` | `#121212` | Fundo das telas |
-| Superfície | `#FFFFFF` | `#1E1E24` | Cartões e diálogos |
-| Acerto | `#2E7D32` | `#81C784` | Par encontrado |
-| Erro | `#C62828` | `#EF9A9A` | Par errado (piscada breve) |
-| Destaque (estrelas) | `#FFB300` | `#FFCA28` | Estrelas e recorde |
+| Nome | Valor | Uso |
+|---|---|---|
+| `Purple` | `#7357D5` | Destaques, gradiente da Home/Splash |
+| `Blue` | `#4D9DE0` | Categoria Animais |
+| `Green` | `#59C36A` | Categoria Frutas |
+| `Yellow` | `#FFD166` | Troféu da Vitória |
+| `Orange` | `#FF8C42` | Categoria Objetos |
+| `Brown` | `#795548` | Botão de pausar |
+| `Bg` | `#F8F7FF` | Fundo padrão |
 
-Contraste calculado: `#5B3FD9` com branco ≈ 6,6:1, acima do mínimo AA de 4,5:1. As demais combinações devem ser conferidas com uma ferramenta de contraste na fase de implementação (registrar no [checklist](09-checklist-de-entrega.md)).
+As cores por categoria (`GameCategory.color`) já conectam cada tela de jogo e o cabeçalho ao tema escolhido — a tela de Ranking deve reaproveitar essas mesmas cores nas abas/chips, para manter consistência.
 
-### 5.2 Tipografia e espaçamento
+### 5.2 Cartas e imagens
 
-- Fonte padrão do sistema (Roboto), estilos do Material 3: título (24 sp), rótulo (16 sp), corpo (14 sp).
-- Múltiplos de 8 dp para espaçamento; margem lateral de 16 dp; cantos de 12 dp nas cartas.
-- Tamanhos em `sp` para texto (respeita a fonte do sistema) e `dp` para o resto.
-
-### 5.3 Cartas
-
-- **Verso:** cor primária com padrão simples (ponto de interrogação ou losango) em vetor (`VectorDrawable`).
-- **Face:** um símbolo grande (emoji Unicode) centralizado em um cartão claro.
-- Símbolos por tema (12 por tema, o suficiente para o nível Difícil):
-  - **Animais:** 🐶 🐱 🦊 🐼 🐸 🐵 🦁 🐯 🐙 🦉 🐢 🐝
-  - **Frutas:** 🍎 🍌 🍇 🍓 🍉 🍍 🥝 🍒 🍑 🥥 🍋 🍐
-  - **Transportes:** 🚗 🚕 🚌 🚀 ✈️ 🚲 🚂 🛵 🚁 ⛵ 🚜 🏍️
-
-> Os emojis dependem da fonte do aparelho e podem ter aparência diferente entre fabricantes. Se o grupo quiser aparência idêntica em todos os aparelhos, pode trocar por `VectorDrawable` próprios (basta alterar o modelo de `Carta`, sem mudar a lógica).
-
-### 5.4 Ícone do app
-
-Cartas sobrepostas ou um par de cartas, com fundo na cor primária, em ícone adaptativo (`mipmap-anydpi-v26`). O grupo deve criar o ícone por conta própria, sem imagens de terceiros.
+Cada categoria usa 8 fotos próprias (`res/drawable-nodpi/*.jpg`), nunca repetidas entre categorias. Isso já evita o problema de direitos autorais de bancos de imagem de terceiros — mas vale confirmar a origem/licença de cada imagem e registrar em [06](06-padroes-de-codigo-e-originalidade.md) §4.5.
 
 ## 6. Experiência do usuário
 
-### 6.1 Feedback visual e tátil
+### 6.1 Feedback já implementado
 
 | Evento | Feedback |
 |---|---|
-| Toque em carta | Giro no eixo Y (~250 ms) revelando a face |
-| Par encontrado | Cartas ficam com borda verde e leve "pulso" (escala 1,0 → 1,1 → 1,0) |
-| Par errado | Borda vermelha por ~300 ms e depois as duas cartas viram de volta |
-| Toque durante a comparação | Ignorado sem efeito (sem travar a interface) |
-| Fim da partida | Transição para a tela de Resultado; estrelas aparecem em sequência |
-| Novo recorde | Selo "🏅 Novo recorde!" em destaque |
-| Vibração (se ligada) | Toque curto ao virar; toque duplo ao errar |
+| Par encontrado | Vibração curta (`HapticFeedbackType.LongPress`) |
+| Fim da partida | Pequeno atraso (450 ms) antes de ir para a Vitória, para o jogador ver o último par |
+| Pausar/retomar | Texto do botão alterna "Pausar"/"Retomar" |
+| Música | Toca em loop; ícone de som alterna mudo/com som |
 
-### 6.2 Desempenho percebido
+### 6.2 Feedback a implementar com o ranking (RNF08)
 
-- Nenhum carregamento pesado: o tabuleiro é gerado em memória, em poucos milissegundos.
-- Animações com `ObjectAnimator` (aceleradas por hardware). A comparação usa `delay` assíncrono, sem bloquear a interface.
-- Sem tela de abertura (splash) desnecessária: o app abre direto no Menu.
+| Evento | Feedback esperado |
+|---|---|
+| Nome vazio ao tentar salvar | Campo com erro visível; botão "Salvar" desabilitado |
+| Salvar com sucesso | Mensagem de confirmação + botão muda para "Salvo ✓" |
+| Editar nome com sucesso | Diálogo fecha e a lista atualiza na hora |
+| Excluir / limpar | Diálogo de confirmação sempre antes; some da lista após confirmar |
+| Ranking vazio | Mensagem amigável, não uma tela em branco |
 
 ### 6.3 Adaptabilidade
 
-- Layouts com `ConstraintLayout`; o tabuleiro calcula o tamanho das cartas conforme a tela.
-- **Vertical:** colunas = 3 (Fácil), 4 (Médio), 4 (Difícil).
-- **Horizontal:** mais colunas e menos linhas (ex.: Difícil = 6 colunas × 4 linhas). Usar `layout-land/` ou `spanCount` calculado.
-- Modo escuro por `DayNight` e cores em `values-night/`.
-- Sem tamanhos fixos em pixels; `dimens.xml` com variações para telas grandes (`sw600dp`).
-
-### 6.4 Acessibilidade
-
-- `contentDescription` nas cartas: "Carta 5, virada para baixo" / "Carta 5, cachorro" / "Carta 5, par encontrado".
-- Alvos de toque ≥ 48 dp; texto que respeita o tamanho de fonte do sistema.
-- Erro e acerto também aparecem por borda e ícone, e não apenas por cor.
-- Compatível com TalkBack (ordem de leitura lógica: barra superior → contadores → cartas).
-
-### 6.5 Tratamento de erros e casos extremos (visíveis ao usuário)
-
-| Situação | Comportamento |
-|---|---|
-| Sem recordes | Mensagem de estado vazio |
-| Dados salvos ilegíveis | O app ignora o dado corrompido, começa com a lista vazia e não fecha |
-| Nenhum app para compartilhar | Aviso curto (`Snackbar`): "Nenhum aplicativo disponível para compartilhar" |
-| Voltar durante o jogo | Diálogo de confirmação |
-| App vai para segundo plano | Partida entra em pausa automática |
+- `GameScreen` já rola verticalmente (`verticalScroll`) para caber em telas pequenas.
+- `CategoryScreen` recalcula as áreas clicáveis proporcionalmente ao tamanho real da tela (`BoxWithConstraints` + escala). A `RankingScreen` deve seguir o mesmo cuidado de testar em telas pequenas e grandes.
+- Sem modo escuro dedicado ainda (tema único) — ficou fora do escopo desta entrega.

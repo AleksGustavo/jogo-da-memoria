@@ -1,110 +1,101 @@
 # 05 – Plano de testes
 
-O critério de **Funcionalidade (30%)** exige que tudo o que foi proposto funcione sem erros. Este plano garante e comprova isso.
+O critério **Integração com Banco de Dados (35%)** e o critério **Funcionalidade Geral (20%)** da Avaliação Final exigem que o CRUD funcione de verdade, não só apareça na tela. Este plano garante e comprova isso.
+
+> Atualizado para o app real (Compose, categorias fixas de 8 pares) e para os testes novos do ranking/CRUD.
 
 ## 1. Estratégia
 
 | Nível | O que testa | Ferramenta | Quando |
 |---|---|---|---|
-| Unitário | Regras do jogo, estrelas, ranking, leitura/escrita de recordes | JUnit 4 + `kotlinx-coroutines-test` | A cada mudança na lógica |
-| Instrumentado (opcional) | Fluxo de telas (Menu → Jogo → Resultado) | Espresso | Antes da entrega |
-| Manual | Aparência, animações, rotação, acessibilidade, aparelhos diferentes | Roteiro da seção 3 | Antes da entrega |
+| Unitário | Regras do jogo (`MemoryGame`), estrelas, DAO do Room | JUnit 4 + `kotlinx-coroutines-test` + `room-testing` | A cada mudança na lógica |
+| Instrumentado (opcional) | Fluxo de telas (Categoria → Jogo → Vitória → Ranking) | Espresso/Compose Test | Antes da entrega |
+| Manual | Aparência, animações, rotação, persistência real no aparelho | Roteiro da seção 3 | Antes da entrega |
 
 ## 2. Testes unitários planejados
 
-### 2.1 `MemoryGame`
+### 2.1 `MemoryGame` (já implementável hoje)
 
 | ID | Cenário | Resultado esperado |
 |---|---|---|
-| TU01 | Criar jogo Fácil | 12 cartas; 6 símbolos distintos, cada um 2 vezes |
-| TU02 | Criar jogo Médio e Difícil | 16 e 24 cartas |
-| TU03 | Criar dois jogos seguidos | Ordem das cartas difere (com semente fixa, é reproduzível) |
-| TU04 | Virar 1ª carta | Estado `REVEALED`; jogadas continuam 0 |
-| TU05 | Virar 2ª carta igual | Ambas `MATCHED`; jogadas = 1; retorna `MATCH` |
-| TU06 | Virar 2ª carta diferente | Retorna `MISMATCH`; jogadas = 1; jogo bloqueado |
-| TU07 | Virar carta durante o bloqueio | Ignorado; nada muda |
-| TU08 | `resolveMismatch()` | Cartas voltam a `HIDDEN`; jogo desbloqueado |
-| TU09 | Virar a mesma carta duas vezes | 2º toque ignorado; jogada não conta |
-| TU10 | Virar carta já `MATCHED` | Ignorado |
-| TU11 | Encontrar o último par | Retorna `FINISHED`; `isFinished()` = true |
-| TU12 | Reiniciar | Zera jogadas, todas as cartas `HIDDEN`, novo embaralhamento |
+| TU01 | Criar jogo com 8 imagens | 16 cartas; cada imagem aparece 2 vezes |
+| TU02 | Criar dois jogos seguidos | Ordem das cartas difere |
+| TU03 | Virar 1ª carta | `isFlipped = true`; `attempts` continua 0 |
+| TU04 | Virar 2ª carta igual | Ambas `isMatched`; `attempts = 1` |
+| TU05 | Virar 2ª carta diferente | `isTouchBlocked = true`; `attempts = 1` |
+| TU06 | Virar carta durante o bloqueio | Ignorado; nada muda |
+| TU07 | `resolveTurn()` após erro | Cartas não combinadas voltam a `isFlipped = false`; `isTouchBlocked = false` |
+| TU08 | Virar a mesma carta duas vezes | 2º toque ignorado |
+| TU09 | Virar carta já `isMatched` | Ignorado |
+| TU10 | Encontrar o último par | `isGameOver = true` |
 
-### 2.2 `StarRating` (RN05)
+### 2.2 Cálculo de estrelas (após extrair de `VictoryScreen` — ver [04](04-arquitetura-e-implementacao.md) §6)
 
-| ID | Pares | Jogadas | Esperado |
-|---|---|---|---|
-| TU13 | 8 | 8 (mínimo possível) | 3★ |
-| TU14 | 8 | 12 (limite de 1,5·n) | 3★ |
-| TU15 | 8 | 13 | 2★ |
-| TU16 | 8 | 20 (limite de 2,5·n) | 2★ |
-| TU17 | 8 | 21 | 1★ |
-| TU18 | 6 | 9 | 3★ |
-| TU19 | 6 | 10 | 2★ |
+| ID | Tentativas | Esperado |
+|---|---|---|
+| TU11 | 8 | 3★ |
+| TU12 | 15 (limite) | 3★ |
+| TU13 | 16 | 2★ |
+| TU14 | 20 (limite) | 2★ |
+| TU15 | 21 | 1★ |
 
-### 2.3 `ScoreRepository` (com `SharedPreferences` de teste ou fake)
+### 2.3 `ScoreDao` / `ScoreRepository` (novo — Room)
+
+Usar banco Room em memória (`Room.inMemoryDatabaseBuilder`) para os testes, conforme descrito em [10](10-ranking-e-banco-de-dados.md).
 
 | ID | Cenário | Resultado esperado |
 |---|---|---|
-| TU20 | Salvar 1º resultado | Retorna `true` (novo recorde); lista tem 1 item |
-| TU21 | Salvar resultado melhor | Vai para o topo da lista |
-| TU22 | Salvar dois com mesmas jogadas | O de menor tempo fica na frente (RN06) |
-| TU23 | Salvar 6 resultados | Lista mantém só os 5 melhores (RN07) |
-| TU24 | Salvar resultado pior que os 5 melhores | Retorna `false`; lista inalterada |
-| TU25 | Rankings por dificuldade | Não se misturam |
-| TU26 | JSON corrompido salvo | Retorna lista vazia sem lançar exceção |
-| TU27 | `clear()` | Lista fica vazia |
-
-### 2.4 `GameViewModel` (opcional, com `kotlinx-coroutines-test`)
-
-| ID | Cenário | Resultado esperado |
-|---|---|---|
-| TU28 | Cronômetro não inicia antes da 1ª carta | `seconds` = 0 |
-| TU29 | Avançar 5 s virtuais após a 1ª carta | `seconds` = 5 |
-| TU30 | `pause()` e avançar 5 s | `seconds` não muda (RN04) |
-| TU31 | `MISMATCH` + 800 ms virtuais | Cartas voltam a `HIDDEN` sozinhas |
+| TU16 | Inserir um resultado | `observeByCategory` emite uma lista com 1 item |
+| TU17 | Inserir dois resultados na mesma categoria, tempos diferentes | Lista ordenada por tempo crescente |
+| TU18 | Inserir resultados de categorias diferentes | `observeByCategory("FRUITS")` não traz resultados de `ANIMALS` |
+| TU19 | Empate no tempo | Desempate por menos tentativas (RN07) |
+| TU20 | `updateName(id, "Novo Nome")` | O registro passa a ter o novo nome; os demais campos não mudam |
+| TU21 | `deleteById(id)` | O registro some da lista; os demais continuam |
+| TU22 | `deleteAll()` | Lista fica vazia |
+| TU23 | Inserir nome com espaços em branco (`"   "`) | Repositório rejeita antes de chegar ao DAO (RN08), ou o DAO nunca recebe essa chamada — decidir no sprint de backend e documentar aqui qual caminho foi escolhido |
 
 ## 3. Casos de teste manuais
 
 Marcar **OK/Falhou** e anotar o aparelho (ou emulador) usado.
 
+### 3.1 Jogo (já existente)
+
 | ID | Requisito | Passos | Resultado esperado | Status |
 |---|---|---|---|---|
-| TM01 | RF01, RF02 | Abrir o app; escolher Médio + Frutas; tocar em Jogar | Tabuleiro 4×4 com frutas | ☐ |
-| TM02 | RF03 | Jogar, sair, jogar de novo com as mesmas opções | Posições das cartas diferentes | ☐ |
-| TM03 | RF04 | Tocar em uma carta | Giro suave e face visível | ☐ |
-| TM04 | RF05 | Virar duas cartas iguais | Ficam reveladas com destaque verde | ☐ |
-| TM05 | RF05 | Virar duas cartas diferentes | Borda vermelha breve; voltam sozinhas | ☐ |
-| TM06 | RF06 | Errar um par e tocar rápido em outras cartas | Toques ignorados durante a comparação | ☐ |
-| TM07 | RF07 | Fazer 3 jogadas | Contador mostra 3 | ☐ |
-| TM08 | RF08 | Observar o cronômetro antes e depois da 1ª carta | Só começa após a 1ª carta | ☐ |
-| TM09 | RF09 | Tocar em Pausar | Tabuleiro coberto, tempo parado; Continuar retoma | ☐ |
-| TM10 | RF10 | Tocar em Reiniciar → Não / Sim | Não: nada muda. Sim: novo jogo zerado | ☐ |
-| TM11 | RF11 | Concluir uma partida | Resultado com jogadas, tempo e estrelas corretos | ☐ |
-| TM12 | RF12 | Compartilhar | Abre o seletor; texto contém jogadas, tempo e dificuldade | ☐ |
-| TM13 | RF12 | Compartilhar sem app disponível (emulador limpo) | Snackbar de aviso, sem crash | ☐ |
-| TM14 | RF13, RF14 | Concluir partidas e abrir Recordes | Aparecem ordenados; abas separadas por dificuldade | ☐ |
-| TM15 | RF13 | Fechar e reabrir o app | Recordes continuam lá | ☐ |
-| TM16 | RF15 | Limpar recordes → Cancelar / Confirmar | Cancelar: mantém. Confirmar: lista vazia com mensagem | ☐ |
-| TM17 | RF16 | Alternar tema claro/escuro | Aplica na hora; persiste após reabrir | ☐ |
-| TM18 | RF16 | Desligar vibração e virar cartas | Sem retorno tátil | ☐ |
-| TM19 | RF17 | Girar o aparelho no meio da partida | Cartas, jogadas e tempo preservados | ☐ |
-| TM20 | RF18 | Tocar em Voltar durante a partida | Diálogo de confirmação | ☐ |
-| TM21 | Ciclo de vida | Ir para a tela inicial do celular e voltar | Partida pausada; retoma sem perder dados | ☐ |
-| TM22 | RNF03 | Verificar tamanho dos botões e cartas | Alvos ≥ 48 dp (Layout Inspector) | ☐ |
-| TM23 | RNF04 | Ligar o TalkBack e navegar | Cartas anunciam posição e estado | ☐ |
-| TM24 | RNF07 | Testar em tela pequena, grande e tablet | Nada cortado; cartas legíveis | ☐ |
-| TM25 | RNF05 | Conferir contraste em claro e escuro | ≥ 4,5:1 nos textos | ☐ |
-| TM26 | RNF08 | Conferir o `AndroidManifest.xml` | Nenhuma `<uses-permission>` | ☐ |
-| TM27 | RN05 | Concluir Difícil com poucas e com muitas jogadas | Estrelas conforme a regra | ☐ |
+| TM01 | RF01 | Abrir o app, tocar em Jogar, escolher Frutas | Tabuleiro 4×4 com frutas | ☐ |
+| TM02 | RF02 | Jogar, voltar, jogar de novo na mesma categoria | Posições das cartas diferentes | ☐ |
+| TM03 | RF03, RF04 | Virar duas cartas iguais, depois duas diferentes | Iguais ficam reveladas e vibram; diferentes voltam sozinhas | ☐ |
+| TM04 | RF06, RF07 | Jogar uma partida inteira | Tentativas e cronômetro corretos ao final | ☐ |
+| TM05 | RF08 | Tocar em Pausar/Retomar | Tempo para e volta a contar | ☐ |
+| TM06 | RF09 | Tocar em Reiniciar | Novo tabuleiro, tentativas e tempo zerados | ☐ |
+| TM07 | RF11 | Entrar na tela de Categoria, tocar no ícone de som | Música muta/desmuta | ☐ |
+
+### 3.2 Ranking (novo)
+
+| ID | Requisito | Passos | Resultado esperado | Status |
+|---|---|---|---|---|
+| TM08 | RF14 | Concluir uma partida, digitar um nome, tocar em Salvar | Confirmação aparece; botão vira "Salvo ✓" | ☐ |
+| TM09 | RF15 | Concluir uma partida, deixar o nome vazio, tentar salvar | Botão desabilitado / erro exibido; nada é salvo | ☐ |
+| TM10 | RF16 | Tela de Categoria → tocar na estrela | Abre o Ranking | ☐ |
+| TM11 | RF16 | Ranking → trocar de aba/categoria | Lista filtra corretamente | ☐ |
+| TM12 | RN07 | Salvar dois resultados na mesma categoria, tempos diferentes | O de menor tempo aparece primeiro | ☐ |
+| TM13 | RF17 | Ranking → tocar em editar → mudar o nome → confirmar | Lista atualiza com o novo nome | ☐ |
+| TM14 | RF17 | Tentar salvar edição com nome vazio | Bloqueado, mesma validação do RF15 | ☐ |
+| TM15 | RF18 | Ranking → tocar em excluir um item → confirmar | Item some da lista | ☐ |
+| TM16 | RF18 | Tocar em excluir → cancelar no diálogo | Item continua na lista | ☐ |
+| TM17 | RF19 | Ranking → "Limpar ranking" → confirmar | Lista fica vazia, com mensagem de estado vazio | ☐ |
+| TM18 | RF20 | Salvar um resultado, **fechar o app completamente** (não só minimizar), reabrir e entrar no Ranking | O resultado continua lá | ☐ |
+| TM19 | RNF09 | Salvar/editar/excluir repetidamente, rápido | Interface não trava nem duplica registros | ☐ |
 
 ## 4. Matriz de aparelhos sugerida
 
 | Tipo | Exemplo | Testado? |
 |---|---|---|
 | Emulador, tela pequena | Pixel 4a (API 24 ou 28) | ☐ |
-| Emulador, tela grande | Pixel 8 Pro (API mais recente) | ☐ |
-| Emulador, tablet | Pixel Tablet | ☐ |
+| Emulador, tela recente | Pixel 8 (API 35/36) | ☐ |
 | Aparelho físico | *(preencher modelo e versão do Android)* | ☐ |
+
+**TM18 (persistência) precisa ser testado em aparelho físico ou emulador, nunca só "Apply Changes" do Android Studio** — reinicie o processo do app de verdade (force stop ou feche o app pelos recentes) para garantir que não é só memória em cache.
 
 ## 5. Registro de defeitos
 
@@ -114,7 +105,8 @@ Marcar **OK/Falhou** e anotar o aparelho (ou emulador) usado.
 
 ## 6. Critério de "pronto para entregar"
 
-- 100% dos casos **M** do [02 – Requisitos](02-requisitos.md) passando.
-- Todos os testes unitários passando.
+- 100% dos requisitos **M** do [02 – Requisitos](02-requisitos.md) passando, incluindo RF14–RF20 (ranking/CRUD).
+- Testes unitários de `MemoryGame` e `ScoreDao` passando.
+- TM18 (persistência real) confirmado em aparelho físico.
 - Nenhum defeito de gravidade alta aberto.
-- Testes manuais TM01–TM27 executados e registrados.
+- Capturas de tela das telas de Vitória (salvando) e Ranking (lista + edição + exclusão) anexadas à documentação final.

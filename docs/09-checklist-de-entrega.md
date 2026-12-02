@@ -1,6 +1,8 @@
-# 09 – Checklist de entrega
+# 09 – Checklist de entrega (Avaliação I)
 
 Conferência final contra o enunciado da **Avaliação I – Programação para Dispositivos Móveis** (Prof. Jonas Bodê).
+
+> Este checklist é o histórico da Avaliação I. Para a entrega atual, use [11 – Checklist de entrega (Avaliação Final)](11-checklist-avaliacao-final.md).
 
 ## 1. Entregáveis
 
