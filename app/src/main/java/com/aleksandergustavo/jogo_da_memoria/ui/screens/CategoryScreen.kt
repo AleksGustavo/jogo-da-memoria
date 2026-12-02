@@ -30,9 +30,10 @@ private data class Hotspot(val x1: Float, val y1: Float, val x2: Float, val y2: 
 private val FruitsArea = Hotspot(172f, 805f, 700f, 947f)
 private val AnimalsArea = Hotspot(172f, 973f, 700f, 1115f)
 private val ObjectsArea = Hotspot(172f, 1142f, 700f, 1285f)
+private val StarArea = Hotspot(585f, 38f, 705f, 155f)
 
 @Composable
-fun CategoryScreen(onSelect: (GameCategory) -> Unit) {
+fun CategoryScreen(onSelect: (GameCategory) -> Unit, onStarClick: () -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val wPx = with(density) { maxWidth.toPx() }
@@ -63,9 +64,16 @@ fun CategoryScreen(onSelect: (GameCategory) -> Unit) {
         Hit(FruitsArea, GameCategory.FRUITS)
         Hit(AnimalsArea, GameCategory.ANIMALS)
         Hit(ObjectsArea, GameCategory.OBJECTS)
+        Box(
+            Modifier
+                .offset(x = pxToDp(offX + StarArea.x1 * scale), y = pxToDp(offY + StarArea.y1 * scale))
+                .width(pxToDp((StarArea.x2 - StarArea.x1) * scale))
+                .height(pxToDp((StarArea.y2 - StarArea.y1) * scale))
+                .clickable(onClickLabel = "Abrir ranking") { onStarClick() }
+        )
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun CategoryPreview() { MemoryGameTheme { CategoryScreen {} } }
+private fun CategoryPreview() { MemoryGameTheme { CategoryScreen({}, {}) } }

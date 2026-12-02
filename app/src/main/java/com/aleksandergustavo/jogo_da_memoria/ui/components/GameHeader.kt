@@ -33,7 +33,7 @@ private val Wood = Color(0xFFA9683A)
 private val Sun = Color(0xFFFFC928)
 
 @Composable
-private fun RoundYellowButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+fun RoundYellowButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     Surface(shape = CircleShape, color = Sun, shadowElevation = 4.dp) {
         IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { content() }
     }

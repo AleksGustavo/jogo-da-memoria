@@ -1,5 +1,6 @@
 package com.aleksandergustavo.jogo_da_memoria.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,17 +49,19 @@ import kotlinx.coroutines.delay
 private const val CardAspectRatio = 2f / 3f
 
 @Composable
-fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int) -> Unit) {
+fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int, Int) -> Unit) {
     var cards by remember(category) { mutableStateOf(FakeGameData.cards(category)) }
     var attempts by remember(category) { mutableIntStateOf(0) }
     var locked by remember(category) { mutableStateOf(false) }
     var victorySent by remember(category) { mutableStateOf(false) }
+    var startMs by remember(category) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
 
     fun restart() {
         cards = FakeGameData.cards(category)
         attempts = 0
         locked = false
         victorySent = false
+        startMs = SystemClock.elapsedRealtime()
     }
 
     fun choose(id: Int) {
@@ -84,10 +88,15 @@ fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int) -> U
                 locked = false
             }
         }
-        if (!victorySent && cards.isNotEmpty() && cards.all { it.isMatched }) {
-            victorySent = true
+    }
+
+    val allMatched = cards.isNotEmpty() && cards.all { it.isMatched }
+    LaunchedEffect(allMatched) {
+        if (allMatched && !victorySent) {
+            val seconds = ((SystemClock.elapsedRealtime() - startMs) / 1000).toInt()
             delay(450)
-            onVictory(attempts)
+            victorySent = true
+            onVictory(attempts, seconds)
         }
     }
 
@@ -157,4 +166,4 @@ fun GameScreen(category: GameCategory, onBack: () -> Unit, onVictory: (Int) -> U
 
 @Preview(showBackground = true)
 @Composable
-private fun GamePreview() { MemoryGameTheme { GameScreen(GameCategory.ANIMALS, {}, {}) } }
+private fun GamePreview() { MemoryGameTheme { GameScreen(GameCategory.ANIMALS, {}, { _, _ -> }) } }
