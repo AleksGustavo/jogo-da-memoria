@@ -1,6 +1,8 @@
 # 06 – Padrões de código e originalidade
 
-Serve ao critério **Qualidade do Código (25%)**: organização, padrões de projeto, comentários e documentação. Também trata da **originalidade**, que o enunciado penaliza com zero em caso de cópia.
+Serve ao critério **Qualidade do Código** (25% na Avaliação I, **15% na Avaliação Final**): organização, padrões de projeto, comentários e documentação. Também trata da **originalidade**, que ambos os enunciados penalizam com zero em caso de cópia.
+
+> Atualizado para o projeto real em Jetpack Compose (não Views/XML). Os itens de limpeza encontrados durante a revisão da Avaliação Final estão listados em [04 – Arquitetura](04-arquitetura-e-implementacao.md) §6 e no sprint de backend.
 
 ## 1. Convenções de código (Kotlin)
 
@@ -11,8 +13,8 @@ Seguir o [Kotlin Coding Conventions](https://kotlinlang.org/docs/coding-conventi
 | Nomes de classes | `PascalCase` (`GameViewModel`) |
 | Funções e variáveis | `camelCase` (`onCardClicked`) |
 | Constantes | `UPPER_SNAKE_CASE` (`EXTRA_MOVES`) |
-| Recursos XML | `snake_case` com prefixo de tipo: `activity_game.xml`, `item_card.xml`, `ic_pause.xml`, `color_primary` |
-| IDs de views | `camelCase` com prefixo de tipo: `btnPlay`, `rvBoard`, `tvMoves` |
+| Recursos (`res/`) | `snake_case`: `bg_menu.jpg`, `happy_adventure.mp3`, `ic_launcher_foreground.xml` |
+| Composables | `PascalCase` como qualquer função que retorna UI: `GameHeader`, `RankingScreen`; parâmetro de clique como `onXxx: () -> Unit` |
 | Idioma do código | Identificadores em **inglês**; textos para o usuário em **português** (em `strings.xml`) |
 | Idioma dos comentários | Português (o grupo escolhe uma língua e mantém) |
 | Tamanho | Funções curtas (ideal < 30 linhas) e classes com uma responsabilidade |
@@ -27,14 +29,14 @@ Seguir o [Kotlin Coding Conventions](https://kotlinlang.org/docs/coding-conventi
 
 | Padrão / princípio | Onde aparece |
 |---|---|
-| **MVVM** | `Activity` (View) ↔ `ViewModel` ↔ `MemoryGame` (Model) |
-| **Repository** | `ScoreRepository`, `SettingsRepository` isolam o `SharedPreferences` |
-| **Observer** | `LiveData` notifica a interface sobre mudanças |
-| **ViewHolder** | `CardAdapter` e `RecordsAdapter` |
-| **Callback (lambda)** | `CardAdapter` recebe `onCardClick` e não conhece o `ViewModel` |
-| **Single Responsibility** | Cada classe tem um motivo para mudar |
-| **Separation of Concerns** | `ui`, `domain` e `data` em pacotes distintos |
-| **Função pura** | `StarRating.stars()` sem efeitos colaterais |
+| **MVVM** | Composables (View) ↔ `GameViewModel` ↔ `MemoryGame` (Model) |
+| **Repository** *(novo)* | `ScoreRepository` isola o `ViewModel` dos detalhes do Room ([10](10-ranking-e-banco-de-dados.md)) |
+| **Observer** | `StateFlow`/`Flow` notificam a interface sobre mudanças de estado e do banco |
+| **Composição de funções** | Telas montadas a partir de componentes pequenos (`GameHeader`, `MemoryCard`) |
+| **Callback (lambda)** | Componentes recebem `onClick`/`onBack`/`onRestart` e não conhecem o `ViewModel` diretamente |
+| **Single Responsibility** | Cada classe/composable tem um motivo para mudar |
+| **Separation of Concerns** | `ui`, `model` e `data` em pacotes distintos |
+| **Função pura** *(a extrair)* | Cálculo de estrelas, hoje dentro de `VictoryScreen`, deveria virar uma função isolada e testável (ver [04](04-arquitetura-e-implementacao.md) §6) |
 
 ## 3. Comentários e documentação do código
 
@@ -50,10 +52,9 @@ Exemplo de padrão desejado:
  * Regras do jogo da memória. Não depende de nada do Android,
  * o que permite testá-la com JUnit puro.
  *
- * @param difficulty define quantos pares há no tabuleiro
- * @param theme define os símbolos usados nas cartas
+ * @param images imagens da categoria escolhida; cada uma vira um par de cartas
  */
-class MemoryGame(difficulty: Difficulty, theme: GameTheme) { /* ... */ }
+class MemoryGame(private val images: List<Int>) { /* ... */ }
 ```
 
 ## 4. Originalidade e citação de fontes
@@ -88,18 +89,25 @@ O enunciado diz que o código deve ser **original** e que cópias sem citação,
 
 | Biblioteca | Versão | Licença | Uso |
 |---|---|---|---|
-| AndroidX (AppCompat, ConstraintLayout, RecyclerView, Lifecycle) | *(preencher)* | Apache 2.0 | Base da interface |
-| Material Components | *(preencher)* | Apache 2.0 | Componentes visuais |
-| Kotlin Coroutines | *(preencher)* | Apache 2.0 | Cronômetro e atrasos |
-| JUnit 4 | *(preencher)* | EPL 1.0 | Testes |
+| AndroidX Core/Activity/AppCompat | 1.15.0 / 1.10.1 / 1.7.0 | Apache 2.0 | Base da interface |
+| Jetpack Compose (BOM) | 2026.06.01 | Apache 2.0 | Toda a interface |
+| Material3 / Material Icons Extended | via BOM | Apache 2.0 | Componentes visuais e ícones |
+| Lifecycle ViewModel Compose | 2.6.2 | Apache 2.0 | `GameViewModel` |
+| Kotlin Coroutines | via Kotlin 2.0.21 | Apache 2.0 | Cronômetro e atrasos |
+| **Room** *(novo)* | *(preencher ao adicionar)* | Apache 2.0 | Banco de dados do ranking ([10](10-ranking-e-banco-de-dados.md)) |
+| JUnit 4 | 4.13.2 | EPL 1.0 | Testes |
 
 ### 4.5 Materiais visuais
 
 | Recurso | Origem | Licença |
 |---|---|---|
-| Emojis das cartas | Fonte Unicode do sistema do aparelho | Definida pelo fabricante do aparelho |
+| Fotos das cartas (`drawable-nodpi/*.jpg`) | *(preencher: banco de imagens usado por categoria)* | *(preencher a licença de cada fonte)* |
+| Arte de fundo (`bg_menu.jpg`, `bg_game.jpg`) | *(preencher)* | *(preencher)* |
+| Música tema (`happy_adventure.mp3`) | *(preencher)* | *(preencher)* |
 | Ícone do app | Criado pelo grupo | Própria |
-| Ícones de interface (pausar, reiniciar, troféu) | Material Icons (Google) | Apache 2.0 |
+| Ícones de interface (pausar, reiniciar, troféu, estrela) | Material Icons (Google) | Apache 2.0 |
+
+> **Pendência real:** as imagens e a música já estão no projeto (`app/src/main/res/drawable-nodpi/` e `res/raw/happy_adventure.mp3`), mas a origem/licença de cada uma não está registrada em lugar nenhum. Preencher esta tabela antes da entrega — é exatamente o tipo de lacuna que o enunciado trata como originalidade não comprovada.
 
 ## 5. Fluxo de trabalho em grupo
 
@@ -115,9 +123,11 @@ O enunciado diz que o código deve ser **original** e que cópias sem citação,
 ## 6. Checklist de qualidade de código (antes de cada entrega parcial)
 
 - [ ] Sem avisos (*warnings*) do compilador nem do *Lint* que sejam relevantes.
-- [ ] Sem textos fixos no código ou nos layouts.
+- [ ] Sem textos fixos nas telas novas de ranking (usar `strings.xml` ou constantes).
 - [ ] Sem código morto, sem `!!` desnecessário e sem `println` de depuração.
-- [ ] KDoc nas classes públicas.
-- [ ] Testes unitários passando.
-- [ ] Todas as fontes externas citadas (§4.3).
+- [ ] `MemoryGame.kt` com `package` correto ([04](04-arquitetura-e-implementacao.md) §6).
+- [ ] `CategoryCard.kt` removido ou justificado ([04](04-arquitetura-e-implementacao.md) §6).
+- [ ] KDoc nas classes públicas, especialmente `ScoreEntity`, `ScoreDao` e `ScoreRepository`.
+- [ ] Testes unitários passando (`MemoryGame` e `ScoreDao`).
+- [ ] Todas as fontes externas citadas (§4.3), incluindo imagens e música (§4.5).
 - [ ] Código formatado e imports otimizados.
