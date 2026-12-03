@@ -1,20 +1,31 @@
 package com.aleksandergustavo.jogo_da_memoria.navigation
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.runtime.*
-import com.aleksandergustavo.jogo_da_memoria.model.GameCategory
-import com.aleksandergustavo.jogo_da_memoria.ui.screens.*
 import android.media.MediaPlayer
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.aleksandergustavo.jogo_da_memoria.R
+import com.aleksandergustavo.jogo_da_memoria.model.GameCategory
+import com.aleksandergustavo.jogo_da_memoria.ui.screens.CategoryScreen
+import com.aleksandergustavo.jogo_da_memoria.ui.screens.GameScreen
+import com.aleksandergustavo.jogo_da_memoria.ui.screens.HomeScreen
+import com.aleksandergustavo.jogo_da_memoria.ui.screens.RankingScreen
+import com.aleksandergustavo.jogo_da_memoria.ui.screens.SplashScreen
+import com.aleksandergustavo.jogo_da_memoria.ui.screens.VictoryScreen
 
-
-private enum class Screen { SPLASH, HOME, CATEGORY, GAME, VICTORY }
+private enum class Screen { SPLASH, HOME, CATEGORY, GAME, VICTORY, RANKING }
 
 @Composable
 fun AppNavigation() {
-    var screen by remember { mutableStateOf(Screen.SPLASH) };
-    var category by remember { mutableStateOf(GameCategory.ANIMALS) };
+    var screen by remember { mutableStateOf(Screen.SPLASH) }
+    var category by remember { mutableStateOf(GameCategory.ANIMALS) }
     var attempts by remember { mutableIntStateOf(0) }
     var timeSeconds by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -40,34 +51,42 @@ fun AppNavigation() {
 
     BackHandler(enabled = screen != Screen.HOME && screen != Screen.SPLASH) {
         screen = when (screen) {
-            Screen.CATEGORY -> Screen.HOME; Screen.GAME -> Screen.CATEGORY; Screen.VICTORY -> Screen.CATEGORY; else -> Screen.HOME
+            Screen.CATEGORY -> Screen.HOME
+            Screen.GAME -> Screen.CATEGORY
+            Screen.VICTORY -> Screen.CATEGORY
+            Screen.RANKING -> Screen.CATEGORY
+            else -> Screen.HOME
         }
     }
-    when (screen) {
-        Screen.SPLASH -> SplashScreen { screen = Screen.HOME }; Screen.HOME -> HomeScreen {
-        screen = Screen.CATEGORY
-    }; Screen.CATEGORY -> CategoryScreen(
-        onSelect = {
-            category = it
-            screen = Screen.GAME
-        },
-        onSoundClick = {
-            isMuted = !isMuted
-        }
 
-    ); Screen.GAME -> GameScreen(
-        category = category,
-        onBack = { screen = Screen.CATEGORY },
-        onVictory = { att, time ->
-            attempts = att
-            timeSeconds = time
-            screen = Screen.VICTORY
-        }
-    ); Screen.VICTORY -> VictoryScreen(
-        attempts = attempts,
-        timeSeconds = timeSeconds,
-        { screen = Screen.GAME },
-        { screen = Screen.CATEGORY },
-        { screen = Screen.HOME })
+    when (screen) {
+        Screen.SPLASH -> SplashScreen { screen = Screen.HOME }
+        Screen.HOME -> HomeScreen { screen = Screen.CATEGORY }
+        Screen.CATEGORY -> CategoryScreen(
+            onSelect = {
+                category = it
+                screen = Screen.GAME
+            },
+            onStarClick = { screen = Screen.RANKING },
+            onSoundClick = { isMuted = !isMuted }
+        )
+        Screen.GAME -> GameScreen(
+            category = category,
+            onBack = { screen = Screen.CATEGORY },
+            onVictory = { att, time ->
+                attempts = att
+                timeSeconds = time
+                screen = Screen.VICTORY
+            }
+        )
+        Screen.VICTORY -> VictoryScreen(
+            category = category,
+            attempts = attempts,
+            timeSeconds = timeSeconds,
+            onReplay = { screen = Screen.GAME },
+            onCategories = { screen = Screen.CATEGORY },
+            onHome = { screen = Screen.HOME }
+        )
+        Screen.RANKING -> RankingScreen(onBack = { screen = Screen.CATEGORY })
     }
 }
