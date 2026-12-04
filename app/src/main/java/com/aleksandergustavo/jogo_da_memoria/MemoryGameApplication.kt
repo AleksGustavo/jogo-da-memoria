@@ -1,4 +1,11 @@
 package com.aleksandergustavo.jogo_da_memoria
 
-class MemoryGameApplication {
+import android.app.Application
+import com.aleksandergustavo.jogo_da_memoria.data.db.AppContainer
+
+class MemoryGameApplication : Application() {
+
+    val container by lazy {
+        AppContainer(this)
+    }
 }
