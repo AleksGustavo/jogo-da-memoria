@@ -98,6 +98,9 @@ fun AppNavigation() {
             onHome = { screen = Screen.HOME },
             rankingViewModel = rankingViewModel
         )
-        Screen.RANKING -> RankingScreen(onBack = { screen = Screen.CATEGORY })
+        Screen.RANKING -> RankingScreen(
+            onBack = { screen = Screen.CATEGORY },
+            rankingViewModel = rankingViewModel
+        )
     }
 }

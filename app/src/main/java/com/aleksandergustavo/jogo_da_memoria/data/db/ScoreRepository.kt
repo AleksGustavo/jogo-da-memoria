@@ -63,4 +63,6 @@ class ScoreRepository(
     suspend fun delete(id: Int) {
         scoreDao.deleteById(id)
     }
+
+    fun clear(category: com.aleksandergustavo.jogo_da_memoria.model.GameCategory?) {}
 }

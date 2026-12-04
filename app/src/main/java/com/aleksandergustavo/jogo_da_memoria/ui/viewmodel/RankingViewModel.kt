@@ -1,15 +1,17 @@
+
 package com.aleksandergustavo.jogo_da_memoria.ui.viewmodel
 
-import com.aleksandergustavo.jogo_da_memoria.data.db.ScoreRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aleksandergustavo.jogo_da_memoria.data.db.ScoreRepository
 import com.aleksandergustavo.jogo_da_memoria.model.GameCategory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 
 data class ScoreUi(
@@ -31,7 +33,6 @@ class RankingViewModel(
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
-
 
     // READ - Consultar ranking por categoria
     fun scoresOf(category: GameCategory): StateFlow<List<ScoreUi>> {
@@ -60,7 +61,6 @@ class RankingViewModel(
         }
     }
 
-
     // CREATE - Salvar pontuação
     fun saveScore(
         name: String,
@@ -70,9 +70,7 @@ class RankingViewModel(
         stars: Int,
         onResult: (Result<Long>) -> Unit
     ) {
-
         viewModelScope.launch {
-
             try {
                 val scoreId = repository.save(
                     name = name,
@@ -85,85 +83,68 @@ class RankingViewModel(
                 _errorMessage.value = null
                 onResult(Result.success(scoreId))
 
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                _errorMessage.value = e.message
-                onResult(Result.failure(e))
-            }
-
-            catch (e: IllegalArgumentException) {
-
-                _errorMessage.value = e.message
-                    ?: "Dados inválidos."
 
             } catch (e: Exception) {
-
                 _errorMessage.value =
-                    "Não foi possível salvar a pontuação."
+                    e.message ?: "Não foi possível salvar a pontuação."
+
+                onResult(Result.failure(e))
             }
         }
     }
 
-
     // UPDATE - Renomear jogador
     fun renameScore(id: Int, newName: String) {
-
         viewModelScope.launch {
-
             try {
                 repository.rename(id, newName)
                 _errorMessage.value = null
 
-            } catch (e: IllegalArgumentException) {
-
-                _errorMessage.value = e.message
-                    ?: "Nome inválido."
+            } catch (e: CancellationException) {
+                throw e
 
             } catch (e: Exception) {
-
                 _errorMessage.value =
-                    "Não foi possível alterar o nome."
+                    e.message ?: "Não foi possível alterar o nome."
             }
         }
     }
 
-
     // DELETE - Excluir pontuação
     fun deleteScore(id: Int) {
-
         viewModelScope.launch {
-
             try {
                 repository.delete(id)
                 _errorMessage.value = null
 
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
 
+            } catch (e: Exception) {
                 _errorMessage.value =
                     "Não foi possível excluir a pontuação."
             }
         }
     }
 
-
     // DELETE - Limpar ranking
-    fun clearRanking(category: GameCategory? = null, clear: ScoreRepository.(GameCategory?) -> Unit) {
-
+    fun clearRanking(category: GameCategory? = null) {
         viewModelScope.launch {
-
             try {
                 repository.clear(category)
                 _errorMessage.value = null
 
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
 
+            } catch (e: Exception) {
                 _errorMessage.value =
                     "Não foi possível limpar o ranking."
             }
         }
     }
-
 
     fun clearError() {
         _errorMessage.value = null
