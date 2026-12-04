@@ -42,6 +42,12 @@ interface ScoreDao {
         """)
     suspend fun deleteById(id: Int)
 
+    @Query("""
+        DELETE FROM scores
+        WHERE category = :category
+        """)
+    suspend fun deleteByCategory(category: String)
+
     // Delete all
     @Query("DELETE FROM scores")
     suspend fun deleteAll()
