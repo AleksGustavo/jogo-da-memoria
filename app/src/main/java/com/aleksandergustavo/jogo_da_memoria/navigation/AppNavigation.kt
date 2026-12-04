@@ -19,6 +19,10 @@ import com.aleksandergustavo.jogo_da_memoria.ui.screens.HomeScreen
 import com.aleksandergustavo.jogo_da_memoria.ui.screens.RankingScreen
 import com.aleksandergustavo.jogo_da_memoria.ui.screens.SplashScreen
 import com.aleksandergustavo.jogo_da_memoria.ui.screens.VictoryScreen
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.aleksandergustavo.jogo_da_memoria.MemoryGameApplication
+import com.aleksandergustavo.jogo_da_memoria.ui.viewmodel.RankingViewModel
+import com.aleksandergustavo.jogo_da_memoria.ui.viewmodel.RankingViewModelFactory
 
 private enum class Screen { SPLASH, HOME, CATEGORY, GAME, VICTORY, RANKING }
 
@@ -29,6 +33,12 @@ fun AppNavigation() {
     var attempts by remember { mutableIntStateOf(0) }
     var timeSeconds by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val application = context.applicationContext as MemoryGameApplication
+    val rankingViewModel: RankingViewModel = viewModel(
+        factory = RankingViewModelFactory(
+            application.container.scoreRepository
+        )
+    )
     var isMuted by remember { mutableStateOf(false) }
 
     val mediaPlayer = remember {
@@ -85,7 +95,8 @@ fun AppNavigation() {
             timeSeconds = timeSeconds,
             onReplay = { screen = Screen.GAME },
             onCategories = { screen = Screen.CATEGORY },
-            onHome = { screen = Screen.HOME }
+            onHome = { screen = Screen.HOME },
+            rankingViewModel = rankingViewModel
         )
         Screen.RANKING -> RankingScreen(onBack = { screen = Screen.CATEGORY })
     }

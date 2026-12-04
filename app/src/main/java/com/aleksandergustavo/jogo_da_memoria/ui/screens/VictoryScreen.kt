@@ -56,7 +56,6 @@ import com.aleksandergustavo.jogo_da_memoria.ui.theme.Green
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.MemoryGameTheme
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.Yellow
 import com.aleksandergustavo.jogo_da_memoria.util.formatTime
-import com.aleksandergustavo.jogo_da_memoria.viewmodel.RankingViewModel
 import kotlinx.coroutines.delay
 
 @Composable
@@ -67,7 +66,7 @@ fun VictoryScreen(
     onReplay: () -> Unit,
     onCategories: () -> Unit,
     onHome: () -> Unit,
-    rankingViewModel: RankingViewModel = viewModel()
+    rankingViewModel: com.aleksandergustavo.jogo_da_memoria.ui.viewmodel.RankingViewModel = viewModel()
 ) {
     var start by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (start) 1f else .55f, spring(), label = "victory")
