@@ -56,7 +56,6 @@ import com.aleksandergustavo.jogo_da_memoria.ui.theme.Green
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.MemoryGameTheme
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.Yellow
 import com.aleksandergustavo.jogo_da_memoria.util.formatTime
-import com.aleksandergustavo.jogo_da_memoria.viewmodel.RankingViewModel
 import kotlinx.coroutines.delay
 
 @Composable
@@ -67,7 +66,7 @@ fun VictoryScreen(
     onReplay: () -> Unit,
     onCategories: () -> Unit,
     onHome: () -> Unit,
-    rankingViewModel: RankingViewModel = viewModel()
+    rankingViewModel: com.aleksandergustavo.jogo_da_memoria.ui.viewmodel.RankingViewModel = viewModel()
 ) {
     var start by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (start) 1f else .55f, spring(), label = "victory")
@@ -86,6 +85,8 @@ fun VictoryScreen(
             showConfirmation = false
         }
     }
+    var isSaving by rememberSaveable { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(
         Modifier
@@ -158,22 +159,51 @@ fun VictoryScreen(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        if (!saved && name.isNotBlank()) {
-                            rankingViewModel.saveScore(name.trim(), category, attempts, timeSeconds, earnedStars)
-                            saved = true
-                            showConfirmation = true
+                        if (!saved && !isSaving && name.isNotBlank()) {
+                            isSaving = true
+                            saveError = null
+                            rankingViewModel.saveScore(
+                                name.trim(),
+                                category,
+                                attempts,
+                                timeSeconds,
+                                earnedStars
+                            ) { result ->
+                                isSaving = false
+
+                                result.onSuccess {
+                                    saved = true
+                                    showConfirmation = true
+                                }
+
+                                result.onFailure { error ->
+                                    saveError = error.message ?: "Não foi possivel salvar a pontuação."
+                                }
+                            }
                         }
                     },
                     enabled = !saved && name.isNotBlank(),
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(18.dp)
-                ) { Text(if (saved) "Salvo ✓" else "Salvar no ranking") }
+                ) { Text(
+                    when {
+                        saved -> "Salvo"
+                        isSaving -> "Salvando..."
+                        else -> "Salvar no ranking"
+                    }
+                ) }
                 AnimatedVisibility(showConfirmation) {
                     Text(
                         "Pontuação salva no ranking!",
                         color = Green,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+                saveError?.let { error ->
+                    Text(
+                        text = error,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
                 Spacer(Modifier.height(22.dp))

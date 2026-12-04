@@ -51,17 +51,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.aleksandergustavo.jogo_da_memoria.R
 import com.aleksandergustavo.jogo_da_memoria.model.GameCategory
-import com.aleksandergustavo.jogo_da_memoria.model.ScoreUi
 import com.aleksandergustavo.jogo_da_memoria.ui.components.ConfirmDeleteDialog
 import com.aleksandergustavo.jogo_da_memoria.ui.components.RenameScoreDialog
 import com.aleksandergustavo.jogo_da_memoria.ui.components.RoundYellowButton
 import com.aleksandergustavo.jogo_da_memoria.ui.theme.Yellow
 import com.aleksandergustavo.jogo_da_memoria.util.formatDate
 import com.aleksandergustavo.jogo_da_memoria.util.formatTime
-import com.aleksandergustavo.jogo_da_memoria.viewmodel.RankingViewModel
+import com.aleksandergustavo.jogo_da_memoria.ui.viewmodel.ScoreUi
+import com.aleksandergustavo.jogo_da_memoria.ui.viewmodel.RankingViewModel
+
 
 private val WoodBrown = Color(0xFFA9683A)
 private val BoardCream = Color(0xFFFBF3E3)
@@ -70,7 +70,7 @@ private val TextBrown = Color(0xFF5A3A0A)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RankingScreen(onBack: () -> Unit, rankingViewModel: RankingViewModel = viewModel()) {
+fun RankingScreen(onBack: () -> Unit, rankingViewModel: RankingViewModel) {
     var selected by rememberSaveable { mutableStateOf(GameCategory.FRUITS) }
     val scores by rankingViewModel.scoresOf(selected).collectAsState()
     var editing by remember { mutableStateOf<ScoreUi?>(null) }
