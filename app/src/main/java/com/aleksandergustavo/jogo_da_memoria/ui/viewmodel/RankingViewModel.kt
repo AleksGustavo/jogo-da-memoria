@@ -67,13 +67,14 @@ class RankingViewModel(
         category: GameCategory,
         attempts: Int,
         timeSeconds: Int,
-        stars: Int
+        stars: Int,
+        onResult: (Result<Long>) -> Unit
     ) {
 
         viewModelScope.launch {
 
             try {
-                repository.save(
+                val scoreId = repository.save(
                     name = name,
                     category = category,
                     attempts = attempts,
@@ -82,8 +83,16 @@ class RankingViewModel(
                 )
 
                 _errorMessage.value = null
+                onResult(Result.success(scoreId))
 
-            } catch (e: IllegalArgumentException) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _errorMessage.value = e.message
+                onResult(Result.failure(e))
+            }
+
+            catch (e: IllegalArgumentException) {
 
                 _errorMessage.value = e.message
                     ?: "Dados inválidos."
